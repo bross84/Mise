@@ -34,11 +34,17 @@ class IngredientBase(BaseModel):
     serving_grams: Optional[float] = None
     serving_quantity: Optional[int] = 1
     walmart_item_id: Optional[str] = None
+    walmart_package_size: Optional[str] = None
 
     @field_validator("walmart_item_id", mode="before")
     @classmethod
     def _walmart_item_id(cls, value):
         return walmart.parse_item_id(value)
+
+    @field_validator("walmart_package_size", mode="before")
+    @classmethod
+    def _walmart_package_size(cls, value):
+        return walmart.parse_package_size(value)
 
 
 class IngredientCreate(IngredientBase):
@@ -58,6 +64,7 @@ class IngredientUpdate(BaseModel):
     serving_grams: Optional[float] = None
     serving_quantity: Optional[int] = None
     walmart_item_id: Optional[str] = None
+    walmart_package_size: Optional[str] = None
     nutrition_basis: Optional[NutritionBasis] = None
     override_calorie_check: bool = False
 
@@ -65,6 +72,11 @@ class IngredientUpdate(BaseModel):
     @classmethod
     def _walmart_item_id(cls, value):
         return walmart.parse_item_id(value)
+
+    @field_validator("walmart_package_size", mode="before")
+    @classmethod
+    def _walmart_package_size(cls, value):
+        return walmart.parse_package_size(value)
 
 
 class IngredientResponse(IngredientBase):

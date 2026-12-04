@@ -95,6 +95,8 @@ def _migrate():
             conn.execute(text("ALTER TABLE ingredients ADD COLUMN serving_quantity INTEGER DEFAULT 1"))
         if "walmart_item_id" not in ing_cols:
             conn.execute(text("ALTER TABLE ingredients ADD COLUMN walmart_item_id VARCHAR"))
+        if "walmart_package_size" not in ing_cols:
+            conn.execute(text("ALTER TABLE ingredients ADD COLUMN walmart_package_size VARCHAR"))
 
         # Version 1 of PDF uploads incorrectly scoped documents to individual recipes.
         # Keep any files already uploaded through that version by making them available in

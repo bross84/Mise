@@ -34,9 +34,12 @@ from app.schemas.recipe import (
 )
 from app.services import grams as grams_svc
 from app.services import ocr as ocr_svc
+from app.services import walmart
 from app.services.ai import AIService
 from app.services.matching import IngredientMatcher
-from app.services.nutrition import UNIT_TO_GRAMS, ingredient_grams, macro_factor
+from app.services.nutrition import (
+    UNIT_TO_GRAMS, count_weight_lookup, ingredient_grams, macro_factor, piece_weight,
+)
 
 router = APIRouter(prefix="/api/recipes", tags=["recipes"])
 
@@ -1334,6 +1337,10 @@ class ShoppingListItem(BaseModel):
     # one; those can't be linked to a Walmart product.
     ingredient_id: Optional[int] = None
     walmart_item_id: Optional[str] = None
+    walmart_package_size: Optional[str] = None
+    # Packages to put in the Walmart cart. None when it can't be worked out (no package size,
+    # or one that doesn't measure like the recipe amount); the cart then gets one.
+    walmart_quantity: Optional[int] = None
 
     @computed_field
     @property
@@ -1410,6 +1417,12 @@ def _build_shopping_list(recipe_ids: list[int], db: Session) -> list[ShoppingLis
                 merged[ing_id] = {
                     "name": display_name,
                     "walmart_item_id": db_ing.walmart_item_id if db_ing else None,
+                    "walmart_package_size": db_ing.walmart_package_size if db_ing else None,
+                    # One piece's weight, so a count package ("3 count" peppers) can cover grams.
+                    "piece_grams": (
+                        (piece_weight(db_ing.unit, db_ing.serving_grams, db_ing.serving_quantity) if db_ing else None)
+                        or count_weight_lookup(display_name)
+                    ),
                     "total_grams": grams,
                     "dominant_unit": unit_raw,
                     "dominant_grams": grams if grams is not None else 0.0,
@@ -1433,10 +1446,12 @@ def _build_shopping_list(recipe_ids: list[int], db: Session) -> list[ShoppingLis
 
     for ing_id, entry in merged.items():
         name = entry["name"]
+        need_grams = need_count = None
         if entry["is_count"]:
             total = entry["count_total"]
             unit = entry["dominant_unit"]
             amount_text = f"{_fmt_amount(total)}{' ' + unit if unit else ''}"
+            need_count = total
         else:
             total_g = entry["total_grams"] or 0.0
             dom_unit = entry["dominant_unit"] or "g"
@@ -1448,9 +1463,19 @@ def _build_shopping_list(recipe_ids: list[int], db: Session) -> list[ShoppingLis
                 factor = per_unit if per_unit > 0 else 1.0
             converted = total_g / factor
             amount_text = f"{_fmt_amount(converted)} {dom_unit}"
+            need_grams = total_g
+            # A count package needs pieces: "36 pieces" as written, or grams turned back into
+            # pieces by the ingredient's piece weight (100 g of bell pepper is about 1 pepper).
+            if dom_unit.lower() not in UNIT_TO_GRAMS:
+                need_count = converted
+            elif entry["piece_grams"]:
+                need_count = total_g / entry["piece_grams"]
+        package_size = entry["walmart_package_size"] if entry["walmart_item_id"] else None
         items.append(ShoppingListItem(
             name=name, amount=amount_text, ingredient_id=int(ing_id),
             walmart_item_id=entry["walmart_item_id"],
+            walmart_package_size=package_size,
+            walmart_quantity=walmart.packs_needed(package_size, need_grams, need_count),
         ))
 
     for name, amount, unit in unmatched:

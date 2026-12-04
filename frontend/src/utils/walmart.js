@@ -10,10 +10,28 @@ export function walmartProductUrl(itemId) {
   return `https://www.walmart.com/ip/${encodeURIComponent(itemId)}`
 }
 
-// One of each product; quantities are adjusted in the cart.
-export function walmartCartUrl(itemIds) {
-  const unique = [...new Set(itemIds)]
-  return `https://affil.walmart.com/cart/addToCart?items=${unique.map((id) => `${id}|1`).join(',')}`
+// entries: [{ itemId, quantity }]. A product listed twice (two ingredients linked to the
+// same product) gets the quantities added together.
+export function walmartCartUrl(entries) {
+  const totals = new Map()
+  for (const { itemId, quantity } of entries) {
+    const count = Number.isInteger(quantity) && quantity > 0 ? quantity : 1
+    totals.set(itemId, (totals.get(itemId) ?? 0) + count)
+  }
+  const items = [...totals].map(([id, count]) => `${id}|${count}`).join(',')
+  return `https://affil.walmart.com/cart/addToCart?items=${items}`
+}
+
+// Units the server's package size parser knows (backend/app/services/walmart.py).
+const SIZE_IN_TITLE = /(\d+(?:\.\d+)?)\s*(fl\.?\s*oz|fluid\s+ounces?|oz|ounces?|lbs?|pounds?|kg|kilograms?|g|grams?|ml|milliliters?|l|liters?|litres?|qt|quarts?|gal|gallons?|count|ct|pack|pk)\b/gi
+
+// "Great Value 93% Lean Ground Beef, 1 lb Tray" → "1 lb". Takes the last size in the title,
+// since sizes come last and earlier numbers tend to be nutrition ("20g Protein").
+// Empty when there's none; the server normalises the spelling.
+export function guessPackageSize(pageTitle) {
+  const matches = [...String(pageTitle ?? '').matchAll(SIZE_IN_TITLE)]
+  const last = matches.at(-1)
+  return last ? `${last[1]} ${last[2].replace(/\s+/g, ' ')}` : ''
 }
 
 // --- Picking a product in a Walmart popup -------------------------------------------------
