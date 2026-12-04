@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Check, ClipboardCopy, ExternalLink, Link2, Search, ShoppingCart, X } from 'lucide-react'
-import { updateIngredient } from '../api/client.js'
+import { generateShoppingList, updateIngredient } from '../api/client.js'
 import {
   SEND_TO_MISE_BOOKMARKLET,
   USERSCRIPT_PATH,
   WALMART_PICK_MESSAGE,
+  guessPackageSize,
   isWalmartOrigin,
   openWalmartPicker,
   productTitle,
@@ -22,47 +23,82 @@ function cleanError(err) {
   return message.replace(/^Value error,\s*/i, '')
 }
 
-function LinkEditor({ item, onSaved, onCancel, onPick }) {
+const editorInputCls =
+  'min-w-0 rounded border border-mise-800 bg-mise-950 px-2.5 py-1.5 text-xs text-mise-300 placeholder:text-mise-500 focus:border-mise-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-ember'
+
+function LinkEditor({ item, focusSize, onSaved, onCancel, onPick }) {
+  const linked = Boolean(item.walmart_item_id)
   const [value, setValue] = useState('')
+  const [size, setSize] = useState(item.walmart_package_size ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const inputId = useId()
+  const sizeId = useId()
 
-  const save = async (nextValue) => {
+  // A linked row can change just the pack size, leaving the address blank.
+  const sizeChanged = size.trim() !== (item.walmart_package_size ?? '')
+  const canSave = value.trim() ? true : linked && sizeChanged
+
+  const save = async (changes) => {
     setSaving(true)
     setError('')
     try {
-      const updated = await updateIngredient(item.ingredient_id, { walmart_item_id: nextValue })
-      onSaved(updated.walmart_item_id ?? null)
+      onSaved(await updateIngredient(item.ingredient_id, changes))
     } catch (err) {
       setError(cleanError(err))
       setSaving(false)
     }
   }
 
+  const submit = () => {
+    if (!canSave) return
+    void save({
+      ...(value.trim() ? { walmart_item_id: value } : {}),
+      walmart_package_size: size,
+    })
+  }
+
   return (
     <form
       className="mt-2 flex flex-col gap-2"
-      onSubmit={(e) => { e.preventDefault(); if (value.trim()) void save(value) }}
+      onSubmit={(e) => { e.preventDefault(); submit() }}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onCancel() } }}
     >
       <label htmlFor={inputId} className="text-xs text-mise-500">
-        Paste the Walmart product page address for {item.name}
+        {linked
+          ? `Paste a different Walmart product for ${item.name}, or leave blank to keep this one`
+          : `Paste the Walmart product page address for ${item.name}`}
       </label>
-      <div className="flex gap-2">
-        <input
-          id={inputId}
-          type="text"
-          autoFocus
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          placeholder="walmart.com/ip/…"
-          autoComplete="off"
-          className="min-w-0 flex-1 rounded border border-mise-800 bg-mise-950 px-2.5 py-1.5 text-xs text-mise-300 placeholder:text-mise-500 focus:border-mise-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-ember"
-        />
+      <input
+        id={inputId}
+        type="text"
+        autoFocus={!focusSize}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        placeholder="walmart.com/ip/…"
+        autoComplete="off"
+        className={editorInputCls}
+      />
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="flex flex-col gap-1">
+          <label htmlFor={sizeId} className="text-xs text-mise-500">
+            Pack size {item.amount && <span className="text-mise-600">(need {item.amount})</span>}
+          </label>
+          <input
+            id={sizeId}
+            type="text"
+            autoFocus={focusSize}
+            value={size}
+            onChange={(e) => setSize(e.target.value)}
+            placeholder="1 lb, 16 oz, 12 count"
+            autoComplete="off"
+            className={`${editorInputCls} w-40`}
+          />
+        </div>
+        <span className="flex-1" />
         <button
           type="submit"
-          disabled={saving || !value.trim()}
+          disabled={saving || !canSave}
           className="rounded bg-ember px-3 py-1.5 text-xs font-semibold text-mise-950 transition hover:bg-ember-hover disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
         >
           {saving ? 'Saving…' : 'Save'}
@@ -74,7 +110,7 @@ function LinkEditor({ item, onSaved, onCancel, onPick }) {
           <Search size={12} aria-hidden="true" /> Pick on Walmart instead
         </button>
         {item.walmart_item_id && (
-          <button type="button" disabled={saving} onClick={() => save('')} className={smallButtonCls}>
+          <button type="button" disabled={saving} onClick={() => save({ walmart_item_id: '', walmart_package_size: '' })} className={smallButtonCls}>
             Remove link
           </button>
         )}
@@ -127,9 +163,33 @@ function SetupHelp({ open, onToggle }) {
   )
 }
 
-export default function ShoppingListModal({ items: initialItems, onClose }) {
+// What the Walmart cart will get for a linked row, so the count is never a surprise at checkout.
+function CartQuantity({ item, onSetSize }) {
+  if (item.walmart_quantity != null) {
+    return (
+      <p className="mt-0.5 pl-[26px] text-xs text-mise-500">
+        Cart: <span className="text-mise-300">{item.walmart_quantity} × {item.walmart_package_size}</span>
+      </p>
+    )
+  }
+  const reason = item.walmart_package_size
+    ? `its pack size (${item.walmart_package_size}) doesn’t measure like ${item.amount || 'the recipe amount'}`
+    : 'no pack size yet'
+  return (
+    <p className="mt-0.5 pl-[26px] text-xs text-amber-700 dark:text-amber-400">
+      Cart: 1, {reason}. Check the quantity at checkout{item.amount ? ` (need ${item.amount})` : ''}.{' '}
+      <button type="button" onClick={onSetSize} className="underline underline-offset-2 hover:text-mise-300">
+        {item.walmart_package_size ? 'Change size' : 'Add size'}
+      </button>
+    </p>
+  )
+}
+
+export default function ShoppingListModal({ items: initialItems, recipeIds, onClose }) {
   const [items, setItems] = useState(initialItems)
   const [editingIndex, setEditingIndex] = useState(null)
+  // Opened from "Add size", so the editor starts in the pack size field.
+  const [editingSize, setEditingSize] = useState(false)
   // The ingredient waiting for a product from the Walmart popup: { ingredientId, name }.
   const [picking, setPicking] = useState(null)
   const [notice, setNotice] = useState(null) // { ingredientId, text, error }
@@ -153,10 +213,21 @@ export default function ShoppingListModal({ items: initialItems, onClose }) {
     }
   }, [onClose])
 
-  const handleSaved = (ingredientId, walmartItemId) => {
-    setItems((current) => current.map((item) =>
-      item.ingredient_id === ingredientId ? { ...item, walmart_item_id: walmartItemId } : item))
+  // The pack count is worked out by the server, so a changed link or size reloads the list.
+  // The rows keep their order (they're sorted by text, which doesn't change), so the
+  // unchecked rows stay unchecked.
+  const recipeIdsRef = useRef(recipeIds)
+  const handleSaved = async (ingredientId, updated) => {
+    setItems((current) => current.map((item) => (item.ingredient_id === ingredientId
+      ? { ...item, walmart_item_id: updated.walmart_item_id ?? null, walmart_package_size: updated.walmart_package_size ?? null, walmart_quantity: null }
+      : item)))
     setEditingIndex(null)
+    if (!recipeIdsRef.current?.length) return
+    try {
+      setItems(await generateShoppingList(recipeIdsRef.current))
+    } catch {
+      // Keep the rows as they are; the counts refresh next time the list is opened.
+    }
   }
 
   // A product sent back from the Walmart popup by the userscript or bookmarklet.
@@ -171,10 +242,23 @@ export default function ShoppingListModal({ items: initialItems, onClose }) {
 
       setPicking(null)
       try {
-        const updated = await updateIngredient(target.ingredientId, { walmart_item_id: data.itemId })
-        handleSaved(target.ingredientId, updated.walmart_item_id ?? null)
+        // A new product replaces the old one's pack size: take it from the product's title
+        // ("…Ground Beef, 1 lb Tray") when there is one, otherwise clear it.
+        const guess = guessPackageSize(data.title)
+        let updated
+        try {
+          updated = await updateIngredient(target.ingredientId, { walmart_item_id: data.itemId, walmart_package_size: guess })
+        } catch (err) {
+          if (!guess) throw err
+          updated = await updateIngredient(target.ingredientId, { walmart_item_id: data.itemId, walmart_package_size: '' })
+        }
+        void handleSaved(target.ingredientId, updated)
         const title = productTitle(data.title)
-        setNotice({ ingredientId: target.ingredientId, text: title ? `Linked to ${title}` : 'Linked' })
+        const size = updated.walmart_package_size
+        setNotice({
+          ingredientId: target.ingredientId,
+          text: `${title ? `Linked to ${title}` : 'Linked'}. ${size ? `Pack size ${size}, from the title; change it if that’s wrong.` : 'Add its pack size to get the right count.'}`,
+        })
         pickerRef.current?.close()
         pickerRef.current = null
         window.focus()
@@ -227,7 +311,9 @@ export default function ShoppingListModal({ items: initialItems, onClose }) {
   // Unchecked rows are left out of both Copy and the Walmart cart.
   const needed = items.filter((_, index) => !skipped.has(index))
   const text = needed.map((item) => item.line).join('\n')
-  const linkedIds = needed.map((item) => item.walmart_item_id).filter(Boolean)
+  const linked = needed.filter((item) => item.walmart_item_id)
+  const cartEntries = linked.map((item) => ({ itemId: item.walmart_item_id, quantity: item.walmart_quantity ?? 1 }))
+  const uncounted = linked.filter((item) => item.walmart_quantity == null).length
 
   const handleCopy = async () => {
     try {
@@ -308,7 +394,7 @@ export default function ShoppingListModal({ items: initialItems, onClose }) {
                       {linkable && editingIndex !== index && (
                         <button
                           type="button"
-                          onClick={() => { setNotice(null); setEditingIndex(index) }}
+                          onClick={() => { setNotice(null); setEditingSize(false); setEditingIndex(index) }}
                           className={smallButtonCls}
                           aria-label={`${item.walmart_item_id ? 'Change' : 'Link'} the Walmart product for ${item.name}`}
                         >
@@ -317,6 +403,9 @@ export default function ShoppingListModal({ items: initialItems, onClose }) {
                       )}
                     </div>
                   </div>
+                  {item.walmart_item_id && !isSkipped && editingIndex !== index && (
+                    <CartQuantity item={item} onSetSize={() => { setNotice(null); setEditingSize(true); setEditingIndex(index) }} />
+                  )}
                   {isPicking && (
                     <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-mise-400" role="status">
                       In the Walmart window, open the product you want and click Send to Mise.
@@ -332,7 +421,8 @@ export default function ShoppingListModal({ items: initialItems, onClose }) {
                   {editingIndex === index && (
                     <LinkEditor
                       item={item}
-                      onSaved={(walmartItemId) => handleSaved(item.ingredient_id, walmartItemId)}
+                      focusSize={editingSize}
+                      onSaved={(updated) => handleSaved(item.ingredient_id, updated)}
                       onCancel={() => setEditingIndex(null)}
                       onPick={() => startPicking(item)}
                     />
@@ -347,9 +437,14 @@ export default function ShoppingListModal({ items: initialItems, onClose }) {
 
         <p className="text-xs text-mise-500">
           Uncheck what you already have.{' '}
-          {linkedIds.length > 0
-            ? 'Adds one of each linked product to your Walmart cart for you to review. Nothing is bought.'
+          {linked.length > 0
+            ? 'Adds the packs shown to your Walmart cart for you to review. Nothing is bought.'
             : 'Link items to Walmart products to send them to your cart in one go.'}
+          {uncounted > 0 && (
+            <span className="text-amber-700 dark:text-amber-400">
+              {' '}{uncounted === 1 ? '1 product goes in' : `${uncounted} products go in`} as 1 pack; check {uncounted === 1 ? 'its quantity' : 'those quantities'} at checkout.
+            </span>
+          )}
         </p>
 
         <div className="flex flex-wrap justify-end gap-2">
@@ -365,15 +460,15 @@ export default function ShoppingListModal({ items: initialItems, onClose }) {
             <ClipboardCopy size={14} />
             {copied ? 'Copied!' : 'Copy'}
           </button>
-          {linkedIds.length > 0 ? (
+          {linked.length > 0 ? (
             <a
-              href={walmartCartUrl(linkedIds)}
+              href={walmartCartUrl(cartEntries)}
               target="_blank"
               rel="noreferrer noopener"
               className="inline-flex items-center gap-2 rounded bg-ember px-4 py-2 text-sm font-semibold text-mise-950 transition hover:bg-ember-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
             >
               <ShoppingCart size={14} />
-              Walmart cart ({linkedIds.length} of {needed.length})
+              Walmart cart ({linked.length} of {needed.length})
               <ExternalLink size={12} aria-hidden="true" />
             </a>
           ) : (

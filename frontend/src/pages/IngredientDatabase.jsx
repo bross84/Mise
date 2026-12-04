@@ -173,6 +173,8 @@ function IngredientDatabase() {
       legacyUnit: isStandardUnit(ingredient.unit) ? null : ingredient.unit,
       walmart: ingredient.walmart_item_id ? walmartProductUrl(ingredient.walmart_item_id) : '',
       walmartOriginal: ingredient.walmart_item_id ? walmartProductUrl(ingredient.walmart_item_id) : '',
+      walmartSize: ingredient.walmart_package_size ?? '',
+      walmartSizeOriginal: ingredient.walmart_package_size ?? '',
     })
     setActionError('')
   }
@@ -196,6 +198,7 @@ function IngredientDatabase() {
         ...nutritionFormToPayload(editDraft),
         // Only send the Walmart link when it changed, so an untouched field is never re-validated.
         ...(editDraft.walmart.trim() !== editDraft.walmartOriginal ? { walmart_item_id: editDraft.walmart } : {}),
+        ...(editDraft.walmartSize.trim() !== editDraft.walmartSizeOriginal ? { walmart_package_size: editDraft.walmartSize } : {}),
         override_calorie_check: override,
       })
       setEditingId(null)
@@ -387,6 +390,20 @@ function IngredientDatabase() {
                             className={`${fieldCls} sm:max-w-md`}
                           />
                         </div>
+                        <div className="mt-3">
+                          <label htmlFor="edit-walmart-size" className="mb-1 block text-xs text-mise-500">
+                            Walmart pack size <span className="text-mise-600">(so the cart gets enough packs)</span>
+                          </label>
+                          <input
+                            id="edit-walmart-size"
+                            type="text"
+                            value={editDraft.walmartSize}
+                            onChange={(e) => updateEditDraft({ ...editDraft, walmartSize: e.target.value })}
+                            placeholder="1 lb, 16 oz, 12 count"
+                            autoComplete="off"
+                            className={`${fieldCls} sm:max-w-48`}
+                          />
+                        </div>
                         {actionError && (
                           <p className="mt-3 text-xs text-rose-400">{actionError}</p>
                         )}
@@ -498,6 +515,7 @@ function IngredientDatabase() {
                                   >
                                     item {ingredient.walmart_item_id}
                                   </a>
+                                  {ingredient.walmart_package_size && <>, {ingredient.walmart_package_size} pack</>}
                                 </p>
                               )}
                               {(reviewFlags[ingredient.id] ?? []).map((reason) => (

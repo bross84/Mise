@@ -25,7 +25,8 @@ export default function MealPlan() {
   const { items, remove, clear, loading, loadError } = useMealPlan()
   const [removing, setRemoving] = useState(null)
   const [clearing, setClearing] = useState(false)
-  const [shoppingListItems, setShoppingListItems] = useState(null)
+  // { items, recipeIds } while the shopping list is open.
+  const [shoppingList, setShoppingList] = useState(null)
   const [generatingList, setGeneratingList] = useState(false)
   const [generatingForId, setGeneratingForId] = useState(null)
 
@@ -58,7 +59,7 @@ export default function MealPlan() {
     setGeneratingForId(itemId)
     try {
       const listItems = await generateShoppingList([recipeId])
-      setShoppingListItems(listItems)
+      setShoppingList({ items: listItems, recipeIds: [recipeId] })
     } catch (err) {
       console.error('Failed to generate shopping list:', err)
       window.alert('Failed to generate shopping list.')
@@ -73,7 +74,7 @@ export default function MealPlan() {
     try {
       const recipeIds = items.map((i) => i.recipe_id)
       const listItems = await generateShoppingList(recipeIds)
-      setShoppingListItems(listItems)
+      setShoppingList({ items: listItems, recipeIds })
     } catch (err) {
       console.error('Failed to generate shopping list:', err)
       window.alert('Failed to generate shopping list.')
@@ -84,8 +85,8 @@ export default function MealPlan() {
 
   return (
     <section className="mx-auto w-full max-w-3xl">
-      {shoppingListItems !== null && (
-        <ShoppingListModal items={shoppingListItems} onClose={() => setShoppingListItems(null)} />
+      {shoppingList !== null && (
+        <ShoppingListModal items={shoppingList.items} recipeIds={shoppingList.recipeIds} onClose={() => setShoppingList(null)} />
       )}
 
       <header className="flex items-start justify-between gap-4">

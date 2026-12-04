@@ -20,4 +20,7 @@ class Ingredient(Base):
     # Walmart item number (the digits at the end of a walmart.com/ip/... address), used to
     # send the shopping list to a Walmart cart.
     walmart_item_id = Column(String, nullable=True)
+    # That product's package size, normalised like "1 lb" or "12 count", so the cart link can
+    # ask for enough packages.
+    walmart_package_size = Column(String, nullable=True)
     created_at = Column(UTCDateTime, default=utcnow)
