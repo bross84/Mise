@@ -1302,7 +1302,7 @@ function RecipeDetail() {
                       className="h-11 w-11 rounded border border-mise-800 text-base text-mise-300 transition hover:border-mise-700 hover:text-white disabled:opacity-40 disabled:hover:border-mise-800 disabled:hover:text-mise-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:h-7 sm:w-7"
                       aria-label={inScaleMode ? 'Decrease scaling' : 'Decrease servings'}
                     >
-                      −
+                      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true" className="mx-auto"><line x1="5" y1="12" x2="19" y2="12"/></svg>
                     </button>
                     <input
                       type="text"
@@ -1322,7 +1322,7 @@ function RecipeDetail() {
                       className="h-11 w-11 rounded border border-mise-800 text-base text-mise-300 transition hover:border-mise-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember sm:h-7 sm:w-7"
                       aria-label={inScaleMode ? 'Increase scaling' : 'Increase servings'}
                     >
-                      +
+                      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true" className="mx-auto"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                     </button>
                     <p className="whitespace-nowrap text-xs text-mise-500">{inScaleMode ? 'scaling' : 'servings'}</p>
                   </div>
