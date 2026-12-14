@@ -217,7 +217,7 @@ function App() {
       <main className="min-h-screen px-4 pb-6 pt-20 lg:ml-64 lg:p-8">
         <Routes>
           <Route path="/" element={<RecipeBrowser />} />
-          <Route path="/recipe/:id" element={<RecipeDetail />} />
+          <Route path="/recipe/:id" element={<RecipeDetail key={location.pathname} />} />
           <Route path="/add" element={<AddRecipe key={location.key} />} />
           <Route path="/meal-plan" element={<MealPlan />} />
           <Route path="/ingredients" element={<IngredientDatabase />} />

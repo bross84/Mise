@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { CalendarCheck, CalendarPlus, ChefHat, ChevronDown, ChevronUp, Copy, Download, GripVertical, Pencil, Share2, Sparkles, Star, Trash2, X } from 'lucide-react'
+import { CalendarCheck, CalendarPlus, ChefHat, ChevronDown, ChevronUp, Copy, Download, GripVertical, Pencil, Share2, Shuffle, Sparkles, Star, Trash2, X } from 'lucide-react'
 import { MarkdownField, MarkdownText } from '../components/MarkdownText.jsx'
 import AiAssistPanel from '../components/AiAssistPanel.jsx'
 import IngredientSearchPanel from '../components/IngredientSearchPanel.jsx'
@@ -903,6 +903,15 @@ function RecipeDetail() {
 
   const tags = Array.isArray(recipe.tags) ? recipe.tags : []
   const steps = Array.isArray(recipe.steps) ? recipe.steps : []
+  const surpriseRecipeIds = location.state?.surpriseRecipeIds
+  const otherSurpriseRecipeIds = surpriseRecipeIds?.filter((recipeId) => recipeId !== recipe.id)
+
+  const handleSurpriseAgain = () => {
+    if (!otherSurpriseRecipeIds?.length) return
+    const nextId = otherSurpriseRecipeIds[Math.floor(Math.random() * otherSurpriseRecipeIds.length)]
+    navigate(`/recipe/${nextId}`, { replace: true, state: { surpriseRecipeIds } })
+    window.scrollTo(0, 0)
+  }
 
   const handleDuplicateRecipe = async () => {
     if (duplicating) return
@@ -1085,6 +1094,18 @@ function RecipeDetail() {
       </div>
 
       <header className="mt-6">
+        {!editing && otherSurpriseRecipeIds && (
+          <button
+            type="button"
+            onClick={handleSurpriseAgain}
+            disabled={otherSurpriseRecipeIds.length === 0}
+            title={otherSurpriseRecipeIds.length === 0 ? 'Add another recipe to shuffle again' : undefined}
+            className="mb-4 inline-flex items-center gap-2 rounded border border-ember px-3 py-2 text-sm font-medium text-ember transition hover:bg-ember/10 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
+          >
+            <Shuffle size={15} aria-hidden="true" />
+            Surprise
+          </button>
+        )}
         {editing ? (
           <>
             <input

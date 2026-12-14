@@ -519,7 +519,9 @@ function RecipeBrowser() {
   const handleSurpriseMe = () => {
     if (recipes.length === 0) return
     const random = recipes[Math.floor(Math.random() * recipes.length)]
-    navigate(`/recipe/${random.id}`)
+    navigate(`/recipe/${random.id}`, {
+      state: { surpriseRecipeIds: recipes.map((recipe) => recipe.id) },
+    })
   }
 
   const handleImported = (data) => {
@@ -591,6 +593,7 @@ function RecipeBrowser() {
             type="button"
             onClick={handleSurpriseMe}
             disabled={loading || recipes.length === 0}
+            aria-label="Surprise Me"
             className="inline-flex items-center gap-2 rounded border border-ember px-3 py-2 text-sm font-medium text-ember transition hover:bg-ember/10 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember"
           >
             <Shuffle size={15} />
