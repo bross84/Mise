@@ -295,31 +295,40 @@ function buildRecipeJsonLd(recipe) {
 
 function CookMode({ recipe, scaledIngredients, steps, onExit }) {
   const [checked, setChecked] = useState(() => new Set())
-  const wakeLockRef = useRef(null)
 
   useEffect(() => {
+    if (!navigator.wakeLock) return
+
+    let active = true
+    let requesting = false
+    let wakeLock = null
+
     async function acquireWakeLock() {
+      if (document.visibilityState !== 'visible' || requesting) return
+      if (wakeLock && !wakeLock.released) return
+
+      requesting = true
       try {
-        wakeLockRef.current = await navigator.wakeLock.request('screen')
+        const lock = await navigator.wakeLock.request('screen')
+        if (active) {
+          wakeLock = lock
+        } else {
+          await lock.release()
+        }
       } catch {
-        // Wake lock not supported or denied — silently continue
+        // The browser or device can deny a wake lock request.
+      } finally {
+        requesting = false
       }
     }
+
+    document.addEventListener('visibilitychange', acquireWakeLock)
     void acquireWakeLock()
 
-    const handleVisibilityChange = async () => {
-      if (document.visibilityState === 'visible' && !wakeLockRef.current) {
-        try {
-          wakeLockRef.current = await navigator.wakeLock.request('screen')
-        } catch { /* ignore */ }
-      }
-    }
-    document.addEventListener('visibilitychange', handleVisibilityChange)
-
     return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange)
-      wakeLockRef.current?.release().catch(() => {})
-      wakeLockRef.current = null
+      active = false
+      document.removeEventListener('visibilitychange', acquireWakeLock)
+      if (wakeLock && !wakeLock.released) void wakeLock.release().catch(() => {})
     }
   }, [])
 
